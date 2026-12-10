@@ -41,11 +41,11 @@ function AuthFormInner() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
         <div className="flex items-center gap-2.5 mb-6">
           <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white">
-            AF
+            K
           </div>
           <div>
-            <div className="font-bold text-slate-900">ApplyFlow AI</div>
-            <div className="text-xs text-slate-500">Personal Job Application Agent</div>
+            <div className="font-bold text-slate-900">Karyntra</div>
+            <div className="text-xs text-slate-500">AI Auto-Apply Job Platform</div>
           </div>
         </div>
 
@@ -124,7 +124,7 @@ function AuthFormInner() {
         </form>
 
         <div className="mt-6 text-center text-sm text-slate-600">
-          {isSignup ? "Already have an account?" : "New to ApplyFlow AI?"}{" "}
+          {isSignup ? "Already have an account?" : "New to Karyntra?"}{" "}
           <button
             type="button"
             onClick={() => {

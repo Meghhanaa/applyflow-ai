@@ -95,11 +95,11 @@ export default function AppShell({
       <aside className="hidden lg:flex lg:w-64 lg:flex-col bg-slate-950 text-slate-100 border-r border-slate-800">
         <div className="p-5 border-b border-slate-800 flex items-center gap-2.5">
           <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white shadow">
-            AF
+            K
           </div>
           <div>
-            <div className="font-semibold tracking-tight text-white">ApplyFlow AI</div>
-            <div className="text-xs text-slate-400">Personal Job Agent</div>
+            <div className="font-semibold tracking-tight text-white">Karyntra</div>
+            <div className="text-xs text-slate-400">Auto-Apply Job Platform</div>
           </div>
         </div>
 
@@ -168,7 +168,7 @@ export default function AppShell({
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <div className="relative w-64 bg-slate-950 text-white p-4 flex flex-col z-10">
             <div className="flex items-center justify-between mb-6">
-              <span className="font-bold">ApplyFlow AI</span>
+              <span className="font-bold">Karyntra</span>
               <button onClick={() => setMobileOpen(false)}>
                 <X className="w-5 h-5" />
               </button>

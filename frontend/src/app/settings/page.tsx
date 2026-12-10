@@ -73,7 +73,7 @@ export default function SecuritySettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "applyflow_user_export.json";
+    a.download = "karyntra_user_export.json";
     document.body.appendChild(a);
     a.click();
     a.remove();

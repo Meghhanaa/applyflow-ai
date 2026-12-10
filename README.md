@@ -1,4 +1,4 @@
-# ApplyFlow AI — Autonomous Personal Job Application Platform
+# Karyntra — AI Auto-Apply Job Platform
 
 A full-stack, production-ready AI job application platform where you enter your verified Master Profile **once**, and the agent discovers relevant jobs, analyzes Job Descriptions, generates custom single-column ATS PDF & DOCX resumes per JD, maps application forms accurately, and executes applications across 3 automation modes.
 

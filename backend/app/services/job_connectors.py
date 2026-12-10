@@ -246,7 +246,7 @@ async def fetch_lever_company_jobs(company_slug: str, keywords: list[str], limit
 
 
 async def fetch_job_from_url(url: str) -> RawDiscoveredJob:
-    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, headers={"User-Agent": "ApplyFlowAI-JobImporter/1.0"}) as client:
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, headers={"User-Agent": "Karyntra-JobImporter/1.0"}) as client:
         resp = await client.get(url)
         resp.raise_for_status()
         html_body = resp.text

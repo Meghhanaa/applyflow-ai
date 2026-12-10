@@ -35,7 +35,7 @@ def _load_or_create_secret(filename: str, env_var: str, generator) -> str:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    APP_NAME: str = "ApplyFlow AI"
+    APP_NAME: str = "Karyntra"
     API_V1_PREFIX: str = "/api/v1"
     DATABASE_URL: str = f"sqlite:///{(DATA_DIR / 'applyflow.db').as_posix()}"
     CORS_ORIGINS: list[str] = [

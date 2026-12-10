@@ -39,7 +39,7 @@ def create_notification(
         if smtp_host and smtp_from:
             try:
                 msg = EmailMessage()
-                msg["Subject"] = f"[ApplyFlow AI] {title}"
+                msg["Subject"] = f"[Karyntra] {title}"
                 msg["From"] = smtp_from
                 msg["To"] = user.email
                 msg.set_content(f"{message}\n\nOpen dashboard: {action_url or '/'}")

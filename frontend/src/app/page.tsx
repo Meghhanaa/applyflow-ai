@@ -16,9 +16,9 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold">
-              AF
+              K
             </div>
-            <span className="font-semibold text-lg tracking-tight">ApplyFlow AI</span>
+            <span className="font-semibold text-lg tracking-tight">Karyntra</span>
           </div>
           <div className="flex items-center gap-3">
             <Link
@@ -41,14 +41,14 @@ export default function LandingPage() {
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium mb-6">
             <Sparkles className="w-3.5 h-3.5" />
-            Autonomous Job Hunting &amp; JD-Specific ATS Resume Agent
+            AI Auto-Apply Job Platform &amp; JD-Specific ATS Resume Agent
           </div>
           <h1 className="text-4xl sm:text-6xl font-bold tracking-tight leading-tight">
             Enter your profile once.{" "}
             <span className="text-indigo-400">Tailor &amp; apply everywhere.</span>
           </h1>
           <p className="mt-6 text-lg text-slate-300 leading-relaxed">
-            Upload your existing resume once to build a verified, encrypted Master Profile. ApplyFlow AI
+            Upload your existing resume once to build a verified, encrypted Master Profile. Karyntra
             continuously discovers matched roles, analyzes every Job Description, generates a custom
             single-column ATS PDF &amp; DOCX resume per role without fabricating facts, and automates
             form filling with strict CAPTCHA and eligibility guardrails.
