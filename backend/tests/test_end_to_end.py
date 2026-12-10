@@ -203,7 +203,7 @@ def test_full_platform_end_to_end(live_server_url: str):
         assert proc_resp.status_code == 200, proc_resp.text
         app_data = proc_resp.json()
         assert app_data["status"] == "PENDING_REVIEW", app_data
-        assert app_data["has_screenshot"] is True
+        assert app_data["has_screenshot"] is True, app_data.get("error_message")
         assert len(app_data["unanswered_questions"]) == 0
 
         # Approve & Submit via Playwright

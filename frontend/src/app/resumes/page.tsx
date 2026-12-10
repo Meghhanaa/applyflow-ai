@@ -2,9 +2,10 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Download, FileText, ShieldCheck, Sparkles } from "lucide-react";
+import { Download, FileText, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { apiFetch, downloadProtectedFile } from "@/lib/api";
+import ResumeIntelligence from "@/components/ResumeIntelligence";
 
 function ResumesInner() {
   const params = useSearchParams();
@@ -126,7 +127,7 @@ function ResumesInner() {
                   <div className="text-[11px] text-slate-500 truncate">{r.company} · v{r.version_number}</div>
                   <div className="mt-1 flex items-center justify-between text-[11px]">
                     <span className="text-indigo-700 font-medium">{r.template_category}</span>
-                    <span className="font-bold text-emerald-700">ATS {r.ats_score}%</span>
+                    <span className="font-bold text-emerald-700" title="Keyword coverage and structure estimate">Keywords {r.ats_score}%</span>
                   </div>
                 </button>
               ))
@@ -134,7 +135,7 @@ function ResumesInner() {
           </div>
 
           {/* Resume Preview & Audit */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="lg:col-span-2 space-y-4 min-w-0">
             {selectedResume ? (
               <>
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
@@ -142,12 +143,14 @@ function ResumesInner() {
                     <div className="text-sm font-bold text-slate-900">
                       {selectedResume.job_title} — {selectedResume.company}
                     </div>
-                    <div className="text-xs text-slate-500 flex items-center gap-3 mt-1">
+                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                       <span>Template: <strong>{selectedResume.template_category}</strong></span>
-                      <span>ATS Score: <strong className="text-emerald-700">{selectedResume.ats_score}%</strong></span>
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        {selectedResume.factual_audit_passed ? "Factual Audit Passed" : "Review Notes"}
+                      <span title="Keyword coverage and structure estimate, not a prediction of any employer's ATS">
+                        Keyword score: <strong className="text-emerald-700">{selectedResume.ats_score}%</strong>
+                      </span>
+                      <span className={`inline-flex items-center gap-1 ${selectedResume.factual_audit_passed ? "text-emerald-700" : "text-rose-700"}`}>
+                        {selectedResume.factual_audit_passed ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
+                        {selectedResume.factual_audit_passed ? "Factual audit passed" : "Factual audit failed"}
                       </span>
                     </div>
                   </div>
@@ -167,22 +170,7 @@ function ResumesInner() {
                   </div>
                 </div>
 
-                {/* Keyword Coverage */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
-                  <div className="text-xs font-bold text-slate-700">ATS Keyword Coverage</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(selectedResume.matched_keywords || []).map((k: string) => (
-                      <span key={k} className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] inline-flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> {k}
-                      </span>
-                    ))}
-                    {(selectedResume.missing_keywords || []).map((k: string) => (
-                      <span key={k} className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px]">
-                        Not in profile: {k}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                <ResumeIntelligence resumeId={selectedResume.id} />
 
                 {/* Single-Column ATS Paper Preview */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm space-y-5">

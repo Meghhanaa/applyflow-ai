@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,10 @@ from app.models.resume import GeneratedResume
 from app.models.user import User, UserIntegrationSettings
 from app.services.llm_client import LLMClient
 from app.services.profile_service import compute_experience_years
+from app.services.resume_intelligence import analyze_resume, audit_summary_claims
 from app.services.skill_taxonomy import ROLE_TEMPLATES, classify_role_template, normalize_skill_name
+
+logger = logging.getLogger("karyntra.resume_generator")
 
 
 async def generate_tailored_resume_for_job(
@@ -124,6 +128,7 @@ async def generate_tailored_resume_for_job(
         highlight_skills=highlight_skills,
         template_category=template_category,
     )
+    summary_reverted_notes: list[str] = []
     tailored_cover_letter = _build_cover_letter(personal, profile, job, highlight_skills, ranked_experiences, selected_projects, total_exp)
 
     if llm_client.is_external_llm_active:
@@ -146,7 +151,15 @@ async def generate_tailored_resume_for_job(
         )
         if llm_res:
             if llm_res.get("tailored_summary"):
-                tailored_summary = str(llm_res["tailored_summary"]).strip()
+                llm_summary = str(llm_res["tailored_summary"]).strip()
+                summary_issues = audit_summary_claims(
+                    profile, llm_summary, total_exp, context_phrases=[job.title, job.company, template_category]
+                )
+                if summary_issues:
+                    # Never ship an AI summary that adds claims the profile can't back up.
+                    summary_reverted_notes = [f"AI summary rejected: {i['message']}" for i in summary_issues]
+                else:
+                    tailored_summary = llm_summary
             if llm_res.get("cover_letter"):
                 tailored_cover_letter = str(llm_res["cover_letter"]).strip()
 
@@ -201,6 +214,13 @@ async def generate_tailored_resume_for_job(
 
     # 6. Factual Grounding Audit + ATS Score Calculation
     audit_passed, audit_notes = _audit_factual_grounding(profile, tailored_content, tailored_summary)
+    summary_issues = audit_summary_claims(profile, tailored_summary, total_exp, context_phrases=[job.title, job.company, template_category])
+    if summary_issues:
+        audit_passed = False
+        audit_notes = [n for n in audit_notes if not n.startswith("All companies")]
+        audit_notes.extend(f"Unverified summary claim: {i['message']}" for i in summary_issues)
+    if summary_reverted_notes:
+        audit_notes.extend([*summary_reverted_notes, "Used the profile-grounded summary instead."])
     resume_text_blob = _flatten_content_for_ats(tailored_content).lower()
     matched_kw = [kw for kw in jd_keywords if kw.lower() in resume_text_blob]
     missing_kw = [kw for kw in jd_keywords if kw.lower() not in resume_text_blob]
@@ -250,6 +270,16 @@ async def generate_tailored_resume_for_job(
         cover_letter_text=tailored_cover_letter,
     )
     db.add(gen)
+    db.commit()
+    db.refresh(gen)
+
+    # Resume Intelligence: read the rendered files back and verify them. A failure here must not lose
+    # the generated resume, so it is recorded on the report instead of raised.
+    try:
+        gen.intelligence_json = analyze_resume(profile, gen, job, total_exp)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Resume intelligence failed for resume %s", gen.id)
+        gen.intelligence_json = {"error": f"Analysis failed: {exc.__class__.__name__}"}
     db.commit()
     db.refresh(gen)
     return gen
@@ -355,6 +385,24 @@ def _flatten_content_for_ats(content: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+# Standard PDF fonts encode "•" so that common text extractors read it back as a control character
+# (U+007F), which an ATS shows as junk. A plain hyphen survives every extractor.
+PDF_BULLET = "-"
+
+
+def _role_line(exp: dict[str, Any]) -> str:
+    """'Title | Company | Location | Start – End': the pipe layout ATS parsers split reliably."""
+    dates = " – ".join(str(p) for p in [exp.get("start_date"), exp.get("end_date")] if p)
+    return " | ".join(str(p) for p in [exp.get("title"), exp.get("company"), exp.get("location"), dates] if p)
+
+
+def _education_line(edu: dict[str, Any]) -> str:
+    degree = f"{edu['degree']} in {edu['field_of_study']}" if edu.get("field_of_study") else edu.get("degree")
+    years = " – ".join(str(y) for y in [edu.get("start_year"), edu.get("end_year")] if y)
+    cgpa = (f"CGPA: {edu['cgpa']}" + (f"/{edu['scale']}" if edu.get("scale") else "")) if edu.get("cgpa") else None
+    return " | ".join(str(p) for p in [degree, edu.get("institution"), years, cgpa] if p)
+
+
 def _xml_escape(text: str) -> str:
     return (
         text.replace("&", "&amp;")
@@ -406,11 +454,9 @@ def _render_ats_pdf(content: dict[str, Any], output_path: Path) -> None:
         elif sec == "experience" and content.get("experiences"):
             _add_section_header("Professional Experience")
             for exp in content["experiences"]:
-                dates = " – ".join(p for p in [exp.get("start_date"), exp.get("end_date")] if p)
-                loc = f" | {exp['location']}" if exp.get("location") else ""
-                story.append(Paragraph(f"{_xml_escape(exp['title'])} — {_xml_escape(exp['company'])}{_xml_escape(loc)} ({_xml_escape(dates)})", subhead_style))
+                story.append(Paragraph(_xml_escape(_role_line(exp)), subhead_style))
                 for b in exp.get("bullets") or []:
-                    story.append(Paragraph(f"• {_xml_escape(b)}", bullet_style))
+                    story.append(Paragraph(f"{PDF_BULLET} {_xml_escape(b)}", bullet_style))
 
         elif sec == "projects" and content.get("projects"):
             _add_section_header("Key Projects")
@@ -420,22 +466,19 @@ def _render_ats_pdf(content: dict[str, Any], output_path: Path) -> None:
                 if proj.get("description"):
                     story.append(Paragraph(_xml_escape(proj["description"]), bullet_style))
                 for ach in proj.get("achievements") or []:
-                    story.append(Paragraph(f"• {_xml_escape(ach)}", bullet_style))
+                    story.append(Paragraph(f"{PDF_BULLET} {_xml_escape(ach)}", bullet_style))
 
         elif sec == "education" and content.get("educations"):
             _add_section_header("Education")
             for edu in content["educations"]:
-                yrs = " – ".join(str(y) for y in [edu.get("start_year"), edu.get("end_year")] if y)
-                cgpa = f" | CGPA: {edu['cgpa']}" + (f"/{edu['scale']}" if edu.get("scale") else "") if edu.get("cgpa") else ""
-                fos = f" in {edu['field_of_study']}" if edu.get("field_of_study") else ""
-                story.append(Paragraph(f"<b>{_xml_escape(edu['degree'])}{_xml_escape(fos)}</b> — {_xml_escape(edu['institution'])} ({_xml_escape(yrs)}){_xml_escape(cgpa)}", body_style))
+                story.append(Paragraph(_xml_escape(_education_line(edu)), body_style))
 
         elif sec == "certifications" and content.get("certifications"):
             _add_section_header("Certifications & Achievements")
             for cert in content["certifications"]:
                 issuer = f" — {cert['issuer']}" if cert.get("issuer") else ""
                 yr = f" ({cert['issue_year']})" if cert.get("issue_year") else ""
-                story.append(Paragraph(f"• {_xml_escape(cert['name'])}{_xml_escape(issuer)}{_xml_escape(yr)}", bullet_style))
+                story.append(Paragraph(f"{PDF_BULLET} {_xml_escape(cert['name'])}{_xml_escape(issuer)}{_xml_escape(yr)}", bullet_style))
 
     story.append(Spacer(1, 4))
     doc.build(story)
@@ -498,12 +541,10 @@ def _render_ats_docx(content: dict[str, Any], output_path: Path) -> None:
         elif sec == "experience" and content.get("experiences"):
             _add_sec("Professional Experience")
             for exp in content["experiences"]:
-                dates = " – ".join(p for p in [exp.get("start_date"), exp.get("end_date")] if p)
-                loc = f" | {exp['location']}" if exp.get("location") else ""
                 tp = doc.add_paragraph()
                 tp.paragraph_format.space_before = Pt(4)
                 tp.paragraph_format.space_after = Pt(2)
-                tr = tp.add_run(f"{exp['title']} — {exp['company']}{loc} ({dates})")
+                tr = tp.add_run(_role_line(exp))
                 tr.bold = True
                 tr.font.size = Pt(10)
                 for b in exp.get("bullets") or []:
@@ -536,10 +577,7 @@ def _render_ats_docx(content: dict[str, Any], output_path: Path) -> None:
         elif sec == "education" and content.get("educations"):
             _add_sec("Education")
             for edu in content["educations"]:
-                yrs = " – ".join(str(y) for y in [edu.get("start_year"), edu.get("end_year")] if y)
-                cgpa = f" | CGPA: {edu['cgpa']}" + (f"/{edu['scale']}" if edu.get("scale") else "") if edu.get("cgpa") else ""
-                fos = f" in {edu['field_of_study']}" if edu.get("field_of_study") else ""
-                ep = doc.add_paragraph(f"{edu['degree']}{fos} — {edu['institution']} ({yrs}){cgpa}")
+                ep = doc.add_paragraph(_education_line(edu))
                 ep.paragraph_format.space_after = Pt(2)
                 for r in ep.runs:
                     r.font.size = Pt(10)

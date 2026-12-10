@@ -14,6 +14,7 @@ from app.models.resume import GeneratedResume
 from app.models.application import JobApplication
 from app.models.automation import AutomationConfig, AutomationTask
 from app.models.notification import Notification
+from app.models.agent import AgentActivity, MonitoredSource
 
 __all__ = [
     "User",

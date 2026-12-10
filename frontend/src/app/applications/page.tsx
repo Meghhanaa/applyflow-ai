@@ -23,6 +23,7 @@ const STATUS_COLORS: Record<string, string> = {
   PENDING_REVIEW: "bg-amber-50 text-amber-800 border-amber-200",
   NEEDS_USER_INPUT: "bg-orange-50 text-orange-800 border-orange-200",
   PAUSED_CAPTCHA: "bg-rose-50 text-rose-700 border-rose-200",
+  SUBMISSION_UNCONFIRMED: "bg-yellow-50 text-yellow-800 border-yellow-300",
   FAILED: "bg-rose-50 text-rose-700 border-rose-200",
   REJECTED: "bg-slate-100 text-slate-600 border-slate-200",
   RESUME_READY: "bg-sky-50 text-sky-700 border-sky-200",
@@ -160,7 +161,7 @@ export default function ApplicationsDashboardPage() {
             className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
           >
             <option value="">All Statuses</option>
-            {["PENDING_REVIEW", "NEEDS_USER_INPUT", "PAUSED_CAPTCHA", "SUBMITTED", "SHORTLISTED", "INTERVIEW", "REJECTED", "FAILED", "RESUME_READY"].map((s) => (
+            {["PENDING_REVIEW", "NEEDS_USER_INPUT", "PAUSED_CAPTCHA", "SUBMISSION_UNCONFIRMED", "SUBMITTED", "SHORTLISTED", "INTERVIEW", "REJECTED", "FAILED", "RESUME_READY"].map((s) => (
               <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
             ))}
           </select>
@@ -237,7 +238,7 @@ export default function ApplicationsDashboardPage() {
                           className={`px-2 py-1 rounded-lg border text-[11px] font-semibold ${STATUS_COLORS[a.status] || "bg-slate-100"}`}
                         >
                           {[
-                            "RESUME_READY", "NEEDS_USER_INPUT", "PENDING_REVIEW", "PAUSED_CAPTCHA",
+                            "RESUME_READY", "NEEDS_USER_INPUT", "PENDING_REVIEW", "PAUSED_CAPTCHA", "SUBMISSION_UNCONFIRMED",
                             "SUBMITTED", "SHORTLISTED", "INTERVIEW", "OFFER", "REJECTED", "FAILED",
                           ].map((st) => (
                             <option key={st} value={st}>{st.replace(/_/g, " ")}</option>

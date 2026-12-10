@@ -45,6 +45,14 @@ class JobPosting(Base):
     jd_analysis_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
 
+    # --- Phase 1: URL intelligence, fraud scoring, liveness, cross-platform sightings ---
+    ats_provider: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    application_endpoint: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    fraud_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    fraud_signals_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    also_seen_on_json: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     match: Mapped["JobMatch"] = relationship(back_populates="job", uselist=False, cascade="all, delete-orphan")
 
 

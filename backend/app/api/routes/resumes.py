@@ -12,8 +12,9 @@ from app.db.session import get_db
 from app.models.job import JobPosting
 from app.models.resume import GeneratedResume
 from app.models.user import User
-from app.services.profile_service import get_or_create_profile
+from app.services.profile_service import compute_experience_years, get_or_create_profile
 from app.services.resume_generator import generate_tailored_resume_for_job
+from app.services.resume_intelligence import analyze_resume, compare_versions, intelligence_summary
 from app.services.skill_taxonomy import ROLE_TEMPLATES
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
@@ -43,7 +44,25 @@ def _serialize_resume(r: GeneratedResume, job: JobPosting | None = None) -> dict
         "has_pdf": bool(r.pdf_path and Path(r.pdf_path).exists()),
         "has_docx": bool(r.docx_path and Path(r.docx_path).exists()),
         "created_at": r.created_at.isoformat(),
+        "intelligence_summary": intelligence_summary(r.intelligence_json),
     }
+
+
+def _get_owned_resume(db: Session, user: User, resume_id: str) -> GeneratedResume:
+    res = db.query(GeneratedResume).filter(GeneratedResume.id == resume_id, GeneratedResume.user_id == user.id).first()
+    if not res:
+        raise HTTPException(status_code=404, detail="Generated resume not found")
+    return res
+
+
+def _run_intelligence(db: Session, user: User, res: GeneratedResume) -> dict:
+    profile = get_or_create_profile(db, user)
+    job = db.query(JobPosting).filter(JobPosting.id == res.job_id).first()
+    report = analyze_resume(profile, res, job, compute_experience_years(profile.experiences))
+    res.intelligence_json = report
+    log_audit(db, user.id, "RESUME_INTELLIGENCE_RUN", "generated_resume", res.id, {"summary": report.get("summary")})
+    db.commit()
+    return report
 
 
 @router.get("/templates")
@@ -80,6 +99,54 @@ def list_resumes(job_id: str | None = None, user: User = Depends(get_current_use
     resumes = q.order_by(GeneratedResume.created_at.desc()).all()
     jobs_map = {j.id: j for j in db.query(JobPosting).filter(JobPosting.user_id == user.id).all()}
     return {"resumes": [_serialize_resume(r, jobs_map.get(r.job_id)) for r in resumes]}
+
+
+@router.get("/compare")
+def compare_resume_versions(older_id: str, newer_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    older = _get_owned_resume(db, user, older_id)
+    newer = _get_owned_resume(db, user, newer_id)
+    return compare_versions(older, newer)
+
+
+@router.get("/{resume_id}/versions")
+def list_resume_versions(resume_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    res = _get_owned_resume(db, user, resume_id)
+    versions = (
+        db.query(GeneratedResume)
+        .filter(GeneratedResume.user_id == user.id, GeneratedResume.job_id == res.job_id)
+        .order_by(GeneratedResume.version_number.asc(), GeneratedResume.created_at.asc())
+        .all()
+    )
+    return {
+        "job_id": res.job_id,
+        "versions": [
+            {
+                "id": v.id,
+                "version_number": v.version_number,
+                "template_category": v.template_category,
+                "ats_score": v.ats_score,
+                "factual_audit_passed": v.factual_audit_passed,
+                "created_at": v.created_at.isoformat(),
+                "intelligence_summary": intelligence_summary(v.intelligence_json),
+            }
+            for v in versions
+        ],
+    }
+
+
+@router.get("/{resume_id}/intelligence")
+def get_resume_intelligence(resume_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    res = _get_owned_resume(db, user, resume_id)
+    if not res.intelligence_json or res.intelligence_json.get("error"):
+        # Resumes generated before Resume Intelligence existed are analysed on first view.
+        return _run_intelligence(db, user, res)
+    return res.intelligence_json
+
+
+@router.post("/{resume_id}/analyze")
+def reanalyze_resume(resume_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    res = _get_owned_resume(db, user, resume_id)
+    return _run_intelligence(db, user, res)
 
 
 @router.get("/{resume_id}")

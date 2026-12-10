@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Radar,
   ShieldCheck,
   Sparkles,
   UserCheck,
@@ -20,6 +21,7 @@ import {
 import { apiFetch, setToken } from "@/lib/api";
 
 const NAV_ITEMS = [
+  { href: "/agent", label: "Agent Control Center", icon: Radar },
   { href: "/applications", label: "Tracking & Insights", icon: LayoutDashboard },
   { href: "/jobs", label: "Job Discovery", icon: Briefcase },
   { href: "/resumes", label: "ATS Resumes", icon: FileText },

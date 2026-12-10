@@ -10,6 +10,7 @@ from app.models.job import JobMatch, JobPosting
 from app.models.user import User, UserIntegrationSettings
 from app.services.job_connectors import RawDiscoveredJob, fetch_job_from_url, get_connector_catalog
 from app.services.job_discovery import ingest_raw_job, run_job_discovery
+from app.services.job_url_intelligence import analyze_job_url
 from app.services.job_matcher import match_job_to_profile
 from app.services.llm_client import LLMClient
 from app.services.profile_service import get_or_create_profile
@@ -22,6 +23,13 @@ class DiscoverRequest(BaseModel):
     keywords: list[str] = Field(default_factory=list)
     target_companies: list[str] = Field(default_factory=list)
     limit_per_source: int = Field(default=10, ge=1, le=50)
+    filters: dict | None = None  # DiscoveryFilters JSON; omitted = saved agent filters
+
+
+class UrlIntelligenceRequest(BaseModel):
+    url: str
+    ingest: bool = False
+    render_fallback: bool = True
 
 
 class ImportManualJobRequest(BaseModel):
@@ -61,6 +69,14 @@ def _serialize_job(job: JobPosting) -> dict:
         "suspicious_reason": job.suspicious_reason,
         "jd_analysis": job.jd_analysis_json or {},
         "created_at": job.created_at.isoformat(),
+        "posted_at": job.posted_at.isoformat() if job.posted_at else None,
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
+        "ats_provider": job.ats_provider,
+        "application_endpoint": job.application_endpoint,
+        "fraud_score": job.fraud_score,
+        "fraud_signals": job.fraud_signals_json or [],
+        "also_seen_on": job.also_seen_on_json or [],
+        "last_checked_at": job.last_checked_at.isoformat() if job.last_checked_at else None,
         "match": {
             "overall_score": m.overall_score,
             "classification": m.classification,
@@ -100,6 +116,7 @@ async def discover_jobs(
         target_companies=payload.target_companies,
         limit_per_source=payload.limit_per_source,
         base_url=base_url,
+        filters=payload.filters if payload.filters is not None else _saved_filters(db, user),
     )
     log_audit(
         db,
@@ -116,6 +133,50 @@ async def discover_jobs(
     )
     db.commit()
     return res
+
+
+def _saved_filters(db: Session, user: User) -> dict | None:
+    from app.models.automation import AutomationConfig
+
+    cfg = db.query(AutomationConfig).filter(AutomationConfig.user_id == user.id).first()
+    return cfg.discovery_filters_json if cfg else None
+
+
+@router.post("/url-intelligence")
+async def job_url_intelligence(
+    payload: UrlIntelligenceRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Identify source/ATS, extract the full JD, resolve the application endpoint and workflow.
+
+    With ingest=true the job is also analyzed, matched and stored (same as /import-url).
+    """
+    result = await analyze_job_url(payload.url, render_fallback=payload.render_fallback)
+    out = result.to_dict()
+    out["ingest_status"] = None
+    out["job_id"] = None
+    if payload.ingest and result.raw_job is not None:
+        profile = get_or_create_profile(db, user)
+        integration = db.query(UserIntegrationSettings).filter(UserIntegrationSettings.user_id == user.id).first()
+        res = await ingest_raw_job(db, user, profile, result.raw_job, llm_client=LLMClient(integration))
+        out["ingest_status"] = res["status"]
+        out["job_id"] = res["job"].id
+        out["stored_job"] = _serialize_job(res["job"])
+    from app.models.agent import record_activity
+
+    record_activity(
+        db, user.id, "URL_INTELLIGENCE",
+        f"Analyzed {result.provider.provider} URL → {result.workflow} ({result.extraction_method or 'no extraction'}).",
+        level="INFO" if result.complete else "WARN",
+        details={"url": payload.url, "warnings": result.warnings[:5]},
+        entity_type="job" if out["job_id"] else None, entity_id=out["job_id"],
+    )
+    log_audit(db, user.id, "JOB_URL_ANALYZED", "job_posting", out["job_id"], {"url": payload.url, "provider": result.provider.provider},
+              request.client.host if request.client else None)
+    db.commit()
+    return out
 
 
 @router.post("/import-url")

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import app.models  # noqa: F401 - ensures all SQLAlchemy models are registered
 from app.api.routes import (
+    agent,
     applications,
     auth,
     automation,
@@ -19,6 +20,7 @@ from app.api.routes import (
     security,
 )
 from app.core.config import settings
+from app.db.migrations import run_additive_migrations
 from app.db.session import Base, engine
 from app.services.automation_worker import automation_worker
 
@@ -26,6 +28,7 @@ from app.services.automation_worker import automation_worker
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    run_additive_migrations(engine)
     automation_worker.start()
     try:
         yield
@@ -58,6 +61,7 @@ for router in (
     notifications.router,
     security.router,
     sandbox.router,
+    agent.router,
 ):
     app.include_router(router, prefix=settings.API_V1_PREFIX)
 

@@ -25,6 +25,16 @@ class AutomationConfig(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
+    # --- Autonomous agent controls (added Phase 1; see app/db/migrations.py) ---
+    # RUNNING | PAUSED | STOPPED. PAUSED keeps queued work; STOPPED cancels queued work.
+    agent_state: Mapped[str] = mapped_column(String(20), default="RUNNING", nullable=False)
+    # 0 disables scheduled discovery.
+    discovery_interval_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # DiscoveryFilters as JSON: remote_only, locations, min_salary, salary_currency,
+    # experience_levels, max_job_age_days, exclude_companies, exclude_title_keywords.
+    discovery_filters_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
     user: Mapped["User"] = relationship(back_populates="automation_config")
 
 
@@ -46,6 +56,11 @@ class AutomationTask(Base):
     next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Higher runs first. Submissions > processing > discovery > maintenance.
+    priority: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
+    # Prevents the same logical unit of work being queued twice (e.g. scheduled discovery window).
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), index=True, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

@@ -70,6 +70,9 @@ async def process_job_application_pipeline(
     if app and app.status in ("SUBMITTED", "SHORTLISTED", "INTERVIEW", "OFFER"):
         # Duplicate application protection!
         return app
+    if app and app.status == "SUBMISSION_UNCONFIRMED" and not force_submit:
+        # The portal may already have our application; only an explicit user approval may retry.
+        return app
 
     is_sandbox = job.source_platform == "sandbox_ats" or "/api/v1/sandbox/" in (job.apply_url or "")
 
@@ -136,7 +139,8 @@ async def process_job_application_pipeline(
         return app
 
     # Execute Playwright form inspection & filling when URL is reachable HTTP(S)
-    if job.apply_url and job.apply_url.startswith(("http://", "https://")) and "manual-import.local" not in job.apply_url:
+    target_url = job.application_endpoint or job.apply_url
+    if target_url and target_url.startswith(("http://", "https://")) and "manual-import.local" not in target_url:
         try:
             pw_res = await inspect_and_fill_application_form(
                 application_id=app.id,
@@ -174,6 +178,9 @@ async def process_job_application_pipeline(
         app.unanswered_questions_json = pw_res.get("unanswered_questions") or []
         app.screenshot_path = pw_res.get("screenshot_path")
         outcome = pw_res["outcome"]
+        if outcome != "SUBMITTED":
+            # Keep the agent's step log for observability without implying a confirmation exists.
+            app.confirmation_payload_json = {"agent_log": (pw_res.get("confirmation_payload") or {}).get("agent_log", [])}
 
         if outcome == "PAUSED_CAPTCHA":
             app.status = "PAUSED_CAPTCHA"
@@ -204,6 +211,21 @@ async def process_job_application_pipeline(
         elif outcome == "PENDING_REVIEW":
             app.status = "PENDING_REVIEW"
             app.notes = pw_res.get("reason")
+        elif outcome == "SUBMISSION_UNCONFIRMED":
+            # Submit was clicked but the portal gave no evidence. Never count this as submitted.
+            app.status = "SUBMISSION_UNCONFIRMED"
+            app.error_message = pw_res.get("reason")
+            app.confirmation_payload_json = pw_res.get("confirmation_payload") or {}
+            create_notification(
+                db,
+                user,
+                kind="MANUAL_INTERVENTION",
+                title=f"Please verify: {job.title} at {job.company}",
+                message=pw_res.get("reason") or "Submission could not be confirmed.",
+                action_url="/applications",
+                entity_type="application",
+                entity_id=app.id,
+            )
         elif outcome == "SUBMITTED":
             app.status = "SUBMITTED"
             app.confirmation_id = pw_res.get("confirmation_id")

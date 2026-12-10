@@ -203,6 +203,7 @@ def update_application_status(
     allowed = {
         "DISCOVERED", "RESUME_READY", "NEEDS_USER_INPUT", "PENDING_REVIEW",
         "PAUSED_CAPTCHA", "SUBMITTED", "FAILED", "SHORTLISTED", "INTERVIEW", "REJECTED", "OFFER",
+        "SUBMISSION_UNCONFIRMED",
     }
     if payload.status not in allowed:
         raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of {sorted(allowed)}")

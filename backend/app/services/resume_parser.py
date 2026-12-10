@@ -73,6 +73,42 @@ async def parse_resume_to_profile(
     return parsed
 
 
+# Section headings an ATS-style text parser recognises. Shared with resume_intelligence so the
+# parse-back check and the profile parser agree on what a heading is.
+SECTION_HEADER_PATTERNS: dict[str, str] = {
+    "summary": r"^(professional\s+summary|summary|profile|objective|about(\s+me)?)$",
+    "experience": r"^(work\s+experience|professional\s+experience|experience|employment(\s+history)?)$",
+    "education": r"^(education|academic\s+background|qualifications)$",
+    "skills": r"^(technical\s+skills|skills|core\s+competencies|technologies|tech\s+stack)$",
+    "projects": r"^(projects|key\s+projects|personal\s+projects|academic\s+projects)$",
+    "certifications": r"^(certifications(\s*(&|and)\s*(achievements|awards))?|certificates|licenses|internships|achievements|awards|extracurricular.*)$",
+}
+
+
+def match_section_heading(line: str) -> str | None:
+    cleaned_heading = re.sub(r"[:\-_]+$", "", line).strip()
+    if len(cleaned_heading) > 45:
+        return None
+    for sec_name, pat in SECTION_HEADER_PATTERNS.items():
+        if re.match(pat, cleaned_heading, re.IGNORECASE):
+            return sec_name
+    return None
+
+
+def split_into_sections(lines: list[str]) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {"header": []}
+    current_sec = "header"
+    for ln in lines:
+        matched_sec = match_section_heading(ln)
+        if matched_sec:
+            current_sec = matched_sec
+            sections.setdefault(current_sec, [])
+        else:
+            sections.setdefault(current_sec, []).append(ln)
+    return sections
+
+
+
 def _deterministic_parse_resume(raw_text: str) -> dict[str, Any]:
     lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
     full_text = "\n".join(lines)
@@ -100,31 +136,7 @@ def _deterministic_parse_resume(raw_text: str) -> dict[str, Any]:
             full_name = ln
             break
 
-    # Section splitting
-    section_headers = {
-        "summary": r"^(professional\s+summary|summary|profile|objective|about(\s+me)?)$",
-        "experience": r"^(work\s+experience|professional\s+experience|experience|employment(\s+history)?)$",
-        "education": r"^(education|academic\s+background|qualifications)$",
-        "skills": r"^(technical\s+skills|skills|core\s+competencies|technologies|tech\s+stack)$",
-        "projects": r"^(projects|key\s+projects|personal\s+projects|academic\s+projects)$",
-        "certifications": r"^(certifications|certificates|licenses|internships|achievements|awards|extracurricular.*)$",
-    }
-
-    sections: dict[str, list[str]] = {"header": []}
-    current_sec = "header"
-    for ln in lines:
-        cleaned_heading = re.sub(r"[:\-_]+$", "", ln).strip()
-        matched_sec = None
-        if len(cleaned_heading) <= 45:
-            for sec_name, pat in section_headers.items():
-                if re.match(pat, cleaned_heading, re.IGNORECASE):
-                    matched_sec = sec_name
-                    break
-        if matched_sec:
-            current_sec = matched_sec
-            sections.setdefault(current_sec, [])
-        else:
-            sections.setdefault(current_sec, []).append(ln)
+    sections = split_into_sections(lines)
 
     summary_text = " ".join(sections.get("summary", []))[:1000] or None
 
